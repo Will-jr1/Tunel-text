@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebGL Text Tunnel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=Playfair+Display:wght@400;600&family=Space+Grotesk:wght@400;600&family=Syne:wght@500;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+      color: #ffffff;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000000;
+    }
+
+    #stage canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Minimal, unobtrusive Framer-inspired floating inspector */
+    .ui-shell {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .ui-shell.hidden {
+      display: none;
+    }
+
+    .ui-toggle {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      background: rgba(14, 14, 16, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      color: rgba(255, 255, 255, 0.9);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      transition: background 220ms cubic-bezier(0.16, 1, 0.3, 1),
+                  border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .ui-toggle:hover {
+      background: rgba(28, 28, 32, 0.85);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .ui-toggle:active {
+      transform: scale(0.97);
+    }
+
+    .ui-toggle svg {
+      width: 14px;
+      height: 14px;
+      opacity: 0.85;
+    }
+
+    .panel {
+      pointer-events: auto;
+      width: 288px;
+      max-height: calc(100vh - 88px);
+      overflow-y: auto;
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(12, 12, 14, 0.82);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      transform-origin: bottom right;
+      opacity: 0;
+      transform: translateY(10px) scale(0.97);
+      pointer-events: none;
+      visibility: hidden;
+      transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
+                  visibility 280ms;
+    }
+
+    .panel.open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+      visibility: visible;
+    }
+
+    .panel::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .panel::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 99px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .panel-title {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: rgba(255, 255, 255, 0.94);
+    }
+
+    .panel-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mini-btn {
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.8);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 180ms cubic-bezier(0.16, 1, 0.3, 1),
+                  color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .mini-btn:hover {
+      background: rgba(255, 255, 255, 0.13);
+      color: #ffffff;
+    }
+
+    .control {
+      margin-bottom: 12px;
+    }
+
+    .control:last-child {
+      margin-bottom: 0;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 5px;
+    }
+
+    .control label {
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.68);
+      letter-spacing: 0.01em;
+    }
+
+    .control .val {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    textarea, select {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 12px;
+      padding: 8px 10px;
+      outline: none;
+      transition: border-color 180ms ease;
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 54px;
+      line-height: 1.4;
+    }
+
+    textarea:focus, select:focus {
+      border-color: rgba(255, 255, 255, 0.38);
+    }
+
+    select option {
+      background: #141418;
+      color: #ffffff;
+    }
+
+    .color-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .color-field {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .color-field input[type="color"] {
+      width: 22px;
+      height: 22px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .color-field span {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(255, 255, 255, 0.82);
+      text-transform: uppercase;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+      transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.08);
+      margin: 12px 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .panel, .ui-toggle, .mini-btn {
+        transition: none;
+      }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main id="stage" role="img" aria-label="WebGL Text Tunnel"></main>
+
+  <aside class="ui-shell" id="uiShell">
+    <div class="panel" id="panel" aria-label="WebGL Text Tunnel Controls">
+      <div class="panel-header">
+        <span class="panel-title">WebGL Text Tunnel</span>
+        <div class="panel-actions">
+          <button class="mini-btn" id="btnPlay" type="button">Pause</button>
+          <button class="mini-btn" id="btnReset" type="button">Reset</button>
+        </div>
+      </div>
+
+      <div class="control">
+        <div class="control-row"><label for="inpText">Text Input</label></div>
+        <textarea id="inpText" rows="2">WebGL
+Text Tunnel</textarea>
+      </div>
+
+      <div class="control">
+        <div class="control-row"><label for="inpFont">Font</label></div>
+        <select id="inpFont">
+          <option value="Instrument Serif" selected>Instrument Serif</option>
+          <option value="Playfair Display">Playfair Display</option>
+          <option value="Cormorant Garamond">Cormorant Garamond</option>
+          <option value="Syne">Syne</option>
+          <option value="Space Grotesk">Space Grotesk</option>
+          <option value="Inter">Inter</option>
+        </select>
+      </div>
+
+      <div class="color-grid">
+        <div class="control" style="margin-bottom:0">
+          <div class="control-row"><label for="inpTextColor">Text Color</label></div>
+          <div class="color-field">
+            <input type="color" id="inpTextColor" value="#ffffff" />
+            <span id="valTextColor">#FFFFFF</span>
+          </div>
+        </div>
+        <div class="control" style="margin-bottom:0">
+          <div class="control-row"><label for="inpBgColor">Background</label></div>
+          <div class="color-field">
+            <input type="color" id="inpBgColor" value="#000000" />
+            <span id="valBgColor">#000000</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="control">
+        <div class="control-row">
+          <label for="inpGap">Gap</label>
+          <span class="val" id="valGap">0.12</span>
+        </div>
+        <input type="range" id="inpGap" min="0" max="1.6" step="0.02" value="0.12" />
+      </div>
+
+      <div class="control">
+        <div class="control-row">
+          <label for="inpSpeed">Animation Speed</label>
+          <span class="val" id="valSpeed">0.24</span>
+        </div>
+        <input type="range" id="inpSpeed" min="-1.5" max="1.5" step="0.02" value="0.24" />
+      </div>
+
+      <div class="control">
+        <div class="control-row">
+          <label for="inpStretchX">Stretch X</label>
+          <span class="val" id="valStretchX">1.00</span>
+        </div>
+        <input type="range" id="inpStretchX" min="0.4" max="2.0" step="0.02" value="1.00" />
+      </div>
+
+      <div class="control">
+        <div class="control-row">
+          <label for="inpStretchY">Stretch Y</label>
+          <span class="val" id="valStretchY">1.00</span>
+        </div>
+        <input type="range" id="inpStretchY" min="0.4" max="2.0" step="0.02" value="1.00" />
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="control">
+        <div class="control-row">
+          <label for="inpFalloff">Falloff</label>
+          <span class="val" id="valFalloff">0.35</span>
+        </div>
+        <input type="range" id="inpFalloff" min="0" max="2.5" step="0.05" value="0.35" />
+      </div>
+
+      <div class="control">
+        <div class="control-row">
+          <label for="inpBloom">Bloom</label>
+          <span class="val" id="valBloom">0.64</span>
+        </div>
+        <input type="range" id="inpBloom" min="0" max="2.2" step="0.05" value="0.64" />
+      </div>
+
+      <div class="control">
+        <div class="control-row">
+          <label for="inpChromatic">Chromatic</label>
+          <span class="val" id="valChromatic">0.95</span>
+        </div>
+        <input type="range" id="inpChromatic" min="0" max="2.0" step="0.05" value="0.95" />
+      </div>
+    </div>
+
+    <button class="ui-toggle" id="btnToggle" type="button" aria-expanded="false" aria-controls="panel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <line x1="4" y1="7" x2="20" y2="7"></line>
+        <circle cx="9" cy="7" r="2.2" fill="currentColor"></circle>
+        <line x1="4" y1="17" x2="20" y2="17"></line>
+        <circle cx="15" cy="17" r="2.2" fill="currentColor"></circle>
+      </svg>
+      <span>Controls</span>
+    </button>
+  </aside>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+    import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+    import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+    import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+
+    const query = new URLSearchParams(location.search);
+    const frozenTimeParam = query.get("t");
+    const isFrozen = frozenTimeParam !== null;
+    const hideUi = isFrozen || query.get("clean") === "1";
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const stage = document.getElementById("stage");
+    const uiShell = document.getElementById("uiShell");
+    if (hideUi) uiShell.classList.add("hidden");
+
+    const DEFAULTS = {
+      text: "WebGL\nText Tunnel",
+      font: "Instrument Serif",
+      textColor: "#ffffff",
+      bgColor: "#000000",
+      gap: 0.12,
+      speed: 0.24,
+      stretchX: 1.0,
+      stretchY: 1.0,
+      falloff: 0.35,
+      bloom: 0.64,
+      chromatic: 0.95,
+    };
+
+    const params = { ...DEFAULTS };
+    let isPlaying = !prefersReducedMotion;
+
+    // ------------------------------------------------------------
+    // 1. Renderer, Scene, Camera
+    // ------------------------------------------------------------
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: "high-performance",
+      alpha: false,
+      preserveDrawingBuffer: isFrozen,
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(params.bgColor);
+
+    const camera = new THREE.PerspectiveCamera(
+      76,
+      window.innerWidth / window.innerHeight,
+      0.01,
+      50
+    );
+    camera.position.set(0, 0, 0);
+
+    // Subtle damped pointer parallax (support motion layer)
+    const pointerTarget = new THREE.Vector2(0, 0);
+    const pointerCurrent = new THREE.Vector2(0, 0);
+    window.addEventListener("pointermove", (e) => {
+      if (isFrozen || prefersReducedMotion) return;
+      const nx = (e.clientX / window.innerWidth) * 2 - 1;
+      const ny = (e.clientY / window.innerHeight) * 2 - 1;
+      pointerTarget.set(nx, ny);
+    });
+    window.addEventListener("pointerleave", () => {
+      pointerTarget.set(0, 0);
+    });
+
+    // ------------------------------------------------------------
+    // 2. High-DPI Crisp Typography Texture
+    // ------------------------------------------------------------
+    const textCanvas = document.createElement("canvas");
+    textCanvas.width = 2048;
+    textCanvas.height = 2048;
+    const ctx = textCanvas.getContext("2d");
+
+    let textTexture = null;
+
+    function buildTextTexture() {
+      const W = 2048;
+
+      const rawLines = params.text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.length > 0);
+      const lines = rawLines.length > 0 ? rawLines : ["WebGL", "Text Tunnel"];
+
+      // Update accessible description on stage
+      stage.setAttribute("aria-label", lines.join(" "));
+
+      const fontFamily = `"${params.font}", Georgia, serif`;
+      const weight = params.font === "Syne" || params.font === "Space Grotesk" ? "600" : "400";
+
+      // Measure widest line to size font cleanly to ~88% of canvas width
+      const testSize = 420;
+      ctx.font = `${weight} ${testSize}px ${fontFamily}`;
+      let maxLineWidth = 1;
+      for (const line of lines) {
+        const m = ctx.measureText(line);
+        if (m.width > maxLineWidth) maxLineWidth = m.width;
+      }
+
+      const fontSize = Math.min(testSize * ((W * 0.88) / maxLineWidth), 640);
+      const lineHeightRatio = 0.90;
+      const lineStep = fontSize * lineHeightRatio;
+      const textBlockHeight = lines.length * lineStep;
+
+      // Fit tile height tightly to text block + configurable Gap so the tunnel stays continuously lush
+      const gapPixels = fontSize * (0.18 + params.gap * 1.45);
+      const H = Math.max(512, Math.min(4096, Math.round(textBlockHeight + gapPixels)));
+
+      textCanvas.width = W;
+      textCanvas.height = H;
+
+      ctx.save();
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.font = `${weight} ${fontSize}px ${fontFamily}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff";
+
+      const startY = H * 0.5 - ((lines.length - 1) * lineStep) * 0.5;
+      for (let i = 0; i < lines.length; i++) {
+        ctx.fillText(lines[i], W * 0.5, startY + i * lineStep);
+      }
+      ctx.restore();
+
+      if (textTexture) {
+        textTexture.dispose();
+      }
+      textTexture = new THREE.CanvasTexture(textCanvas);
+      textTexture.wrapS = THREE.ClampToEdgeWrapping;
+      textTexture.wrapT = THREE.RepeatWrapping;
+      textTexture.minFilter = THREE.LinearMipmapLinearFilter;
+      textTexture.magFilter = THREE.LinearFilter;
+      textTexture.generateMipmaps = true;
+      textTexture.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+      textTexture.colorSpace = THREE.NoColorSpace;
+      textTexture.needsUpdate = true;
+
+      if (tunnelMaterial) {
+        tunnelMaterial.uniforms.uMap.value = textTexture;
+        // Preserve consistent letter proportion regardless of line count / gap
+        tunnelMaterial.uniforms.uTileAspect.value = H / W;
+      }
+    }
+
+    // ------------------------------------------------------------
+    // 3. Curved Elliptical Tunnel Mesh (Horizontal Open Pipe)
+    // ------------------------------------------------------------
+    // High segment density ensures glass-smooth silhouette even under extreme perspective flare
+    const tunnelGeometry = new THREE.PlaneGeometry(1, 1, 96, 200);
+
+    const tunnelMaterial = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      transparent: false,
+      depthWrite: true,
+      uniforms: {
+        uMap: { value: null },
+        uTime: { value: 0 },
+        uStretchX: { value: params.stretchX },
+        uStretchY: { value: params.stretchY },
+        uFalloff: { value: params.falloff },
+        uRepeatY: { value: 1.0 },
+        uTileAspect: { value: 0.5 },
+        uTextColor: { value: new THREE.Color(params.textColor) },
+        uBgColor: { value: new THREE.Color(params.bgColor) },
+      },
+      vertexShader: /* glsl */ `
+        uniform float uStretchX;
+        uniform float uStretchY;
+
+        varying vec2 vUv;
+        varying float vTheta;
+
+        void main() {
+          vUv = uv;
+
+          // Sweep from floor (-88.2 deg) through crisp throat (0 deg) to ceiling (+88.2 deg)
+          float maxAngle = 1.54;
+          float theta = (uv.y - 0.5) * 2.0 * maxAngle;
+          vTheta = theta;
+
+          // Hyperbolic-flared elliptical tunnel cross-section:
+          // - Tall, upright editorial letters in the central throat (theta ~ 0)
+          // - Smooth, sweeping trumpet curve racing toward all four corners
+          float Rz = 2.15;
+          float Ry = 0.54 / clamp(uStretchY, 0.35, 2.2);
+          float baseHalfWidth = 0.84 * uStretchX;
+          float s = abs(sin(theta));
+          float cornerFlare = 1.0 + 1.05 * uStretchX * pow(s, 2.75);
+
+          vec3 pos;
+          pos.x = (uv.x - 0.5) * 2.0 * baseHalfWidth * cornerFlare;
+          pos.y = Ry * sin(theta);
+          pos.z = -Rz * cos(theta);
+
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uMap;
+        uniform float uTime;
+        uniform float uFalloff;
+        uniform float uRepeatY;
+        uniform float uTileAspect;
+        uniform vec3 uTextColor;
+        uniform vec3 uBgColor;
+
+        varying vec2 vUv;
+        varying float vTheta;
+
+        void main() {
+          float maxAngle = 1.54;
+          float normT = vTheta / maxAngle; // [-1, 1]
+
+          // Smooth optical elongation near ceiling/floor while keeping throat crisp & tall
+          float warped = normT * (1.0 - 0.24 * normT * normT) / 0.76;
+          float effectiveRepeat = uRepeatY / max(uTileAspect, 0.22);
+          float scrollV = warped * 0.5 * effectiveRepeat + 0.5 - uTime;
+
+          // Hardware RepeatWrapping computes seamless mipmap derivatives with zero seam lines
+          vec2 texUv = vec2(vUv.x, scrollV);
+          float mask = texture2D(uMap, texUv).r;
+
+          // Clean horizontal side mask so left/right voids stay pure background
+          float sideFade = smoothstep(0.0, 0.015, vUv.x) * smoothstep(1.0, 0.985, vUv.x);
+          mask *= sideFade;
+
+          // Smooth exponential optical falloff along extreme tunnel edges
+          float cosT = clamp(cos(vTheta), 0.0, 1.0);
+          float nearClipSafety = smoothstep(0.02, 0.10, cosT);
+          float falloff = pow(cosT, uFalloff * 0.95) * nearClipSafety;
+
+          float intensity = clamp(mask * falloff, 0.0, 1.0);
+          vec3 color = mix(uBgColor, uTextColor, intensity);
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `,
+    });
+
+    const tunnelMesh = new THREE.Mesh(tunnelGeometry, tunnelMaterial);
+    tunnelMesh.frustumCulled = false;
+    scene.add(tunnelMesh);
+
+    // ------------------------------------------------------------
+    // 4. Optical Post-Processing: Spectral Chromatic + Bloom + Dither
+    // ------------------------------------------------------------
+    const composer = new EffectComposer(renderer);
+    const renderPass = new RenderPass(scene, camera);
+    composer.addPass(renderPass);
+
+    // 7-tap radial spectral chromatic dispersion:
+    // Warm red/orange/yellow refracts outward toward corners,
+    // cool cyan/blue/violet refracts inward toward the center throat.
+    const SpectralChromaticShader = {
+      uniforms: {
+        tDiffuse: { value: null },
+        uChromatic: { value: params.chromatic },
+        uAspect: { value: window.innerWidth / window.innerHeight },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse;
+        uniform float uChromatic;
+        uniform float uAspect;
+        varying vec2 vUv;
+
+        // Vivid 9-band prismatic spectral dispersion curve
+        vec3 spectralWeight(float t) {
+          vec3 w;
+          w.r = pow(smoothstep(0.58, 0.0, t), 1.35);
+          w.g = pow(sin(clamp(t, 0.0, 1.0) * 3.14159265), 1.6);
+          w.b = pow(smoothstep(0.42, 1.0, t), 1.35);
+          return w;
+        }
+
+        void main() {
+          if (uChromatic <= 0.001) {
+            gl_FragColor = texture2D(tDiffuse, vUv);
+            return;
+          }
+
+          vec2 centered = vUv - 0.5;
+          // Emphasize vertical radial flare along ceiling & floor
+          vec2 metric = vec2(centered.x * 0.65, centered.y * 1.25);
+          float dist = length(metric);
+          vec2 dir = centered;
+
+          // Clean at center throat, erupting into prismatic RGB refraction toward corners
+          float strength = uChromatic * 0.105 * pow(dist, 1.55);
+
+          vec3 accum = vec3(0.0);
+          vec3 weightSum = vec3(0.0);
+
+          const int TAPS = 9;
+          for (int i = 0; i < TAPS; i++) {
+            float t = float(i) / float(TAPS - 1);
+            float offset = (t - 0.5) * 2.0 * strength;
+            vec2 sampleUv = clamp(vUv + dir * offset, 0.001, 0.999);
+            vec3 s = texture2D(tDiffuse, sampleUv).rgb;
+            vec3 w = spectralWeight(t);
+            accum += s * w;
+            weightSum += w;
+          }
+
+          vec3 dispersed = accum / weightSum;
+          gl_FragColor = vec4(dispersed, 1.0);
+        }
+      `,
+    };
+
+    const chromaticPass = new ShaderPass(SpectralChromaticShader);
+    composer.addPass(chromaticPass);
+
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      params.bloom,
+      0.58,
+      0.38
+    );
+    composer.addPass(bloomPass);
+
+    // Subtle filmic finish + 1-LSB dithering to eliminate dark bloom banding
+    const FinishShader = {
+      uniforms: {
+        tDiffuse: { value: null },
+        uBgColor: { value: new THREE.Color(params.bgColor) },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse;
+        uniform vec3 uBgColor;
+        varying vec2 vUv;
+
+        float hash12(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+
+        void main() {
+          vec3 col = texture2D(tDiffuse, vUv).rgb;
+          // Gentle vignette so extreme edges settle cleanly into background
+          vec2 d = (vUv - 0.5) * vec2(1.15, 1.0);
+          float vig = 1.0 - smoothstep(0.55, 1.15, length(d)) * 0.22;
+          col = mix(uBgColor, col, vig);
+          // 1-LSB triangular-like dither
+          float n = (hash12(gl_FragCoord.xy) - 0.5) / 255.0;
+          gl_FragColor = vec4(clamp(col + n, 0.0, 1.0), 1.0);
+        }
+      `,
+    };
+
+    const finishPass = new ShaderPass(FinishShader);
+    composer.addPass(finishPass);
+
+    // ------------------------------------------------------------
+    // 5. Sync Uniforms Helper
+    // ------------------------------------------------------------
+    function updateBloomThreshold() {
+      const bg = new THREE.Color(params.bgColor);
+      const luma = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+      bloomPass.threshold = Math.min(0.88, luma + 0.38);
+    }
+
+    function syncUniforms() {
+      tunnelMaterial.uniforms.uStretchX.value = params.stretchX;
+      tunnelMaterial.uniforms.uStretchY.value = params.stretchY;
+      tunnelMaterial.uniforms.uFalloff.value = params.falloff;
+      tunnelMaterial.uniforms.uRepeatY.value = 0.78;
+      tunnelMaterial.uniforms.uTextColor.value.set(params.textColor);
+      tunnelMaterial.uniforms.uBgColor.value.set(params.bgColor);
+
+      scene.background.set(params.bgColor);
+      document.documentElement.style.background = params.bgColor;
+      document.body.style.background = params.bgColor;
+      stage.style.background = params.bgColor;
+
+      chromaticPass.uniforms.uChromatic.value = params.chromatic;
+      bloomPass.strength = params.bloom;
+      finishPass.uniforms.uBgColor.value.set(params.bgColor);
+      updateBloomThreshold();
+    }
+
+    // ------------------------------------------------------------
+    // 6. Controls Binding
+    // ------------------------------------------------------------
+    const panel = document.getElementById("panel");
+    const btnToggle = document.getElementById("btnToggle");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnReset = document.getElementById("btnReset");
+
+    const inputs = {
+      text: document.getElementById("inpText"),
+      font: document.getElementById("inpFont"),
+      textColor: document.getElementById("inpTextColor"),
+      bgColor: document.getElementById("inpBgColor"),
+      gap: document.getElementById("inpGap"),
+      speed: document.getElementById("inpSpeed"),
+      stretchX: document.getElementById("inpStretchX"),
+      stretchY: document.getElementById("inpStretchY"),
+      falloff: document.getElementById("inpFalloff"),
+      bloom: document.getElementById("inpBloom"),
+      chromatic: document.getElementById("inpChromatic"),
+    };
+
+    const labels = {
+      textColor: document.getElementById("valTextColor"),
+      bgColor: document.getElementById("valBgColor"),
+      gap: document.getElementById("valGap"),
+      speed: document.getElementById("valSpeed"),
+      stretchX: document.getElementById("valStretchX"),
+      stretchY: document.getElementById("valStretchY"),
+      falloff: document.getElementById("valFalloff"),
+      bloom: document.getElementById("valBloom"),
+      chromatic: document.getElementById("valChromatic"),
+    };
+
+    function syncControlsUI() {
+      inputs.text.value = params.text;
+      inputs.font.value = params.font;
+      inputs.textColor.value = params.textColor;
+      inputs.bgColor.value = params.bgColor;
+      inputs.gap.value = params.gap;
+      inputs.speed.value = params.speed;
+      inputs.stretchX.value = params.stretchX;
+      inputs.stretchY.value = params.stretchY;
+      inputs.falloff.value = params.falloff;
+      inputs.bloom.value = params.bloom;
+      inputs.chromatic.value = params.chromatic;
+
+      labels.textColor.textContent = params.textColor.toUpperCase();
+      labels.bgColor.textContent = params.bgColor.toUpperCase();
+      labels.gap.textContent = params.gap.toFixed(2);
+      labels.speed.textContent = params.speed.toFixed(2);
+      labels.stretchX.textContent = params.stretchX.toFixed(2);
+      labels.stretchY.textContent = params.stretchY.toFixed(2);
+      labels.falloff.textContent = params.falloff.toFixed(2);
+      labels.bloom.textContent = params.bloom.toFixed(2);
+      labels.chromatic.textContent = params.chromatic.toFixed(2);
+      btnPlay.textContent = isPlaying ? "Pause" : "Play";
+    }
+
+    btnToggle.addEventListener("click", () => {
+      const open = panel.classList.toggle("open");
+      btnToggle.setAttribute("aria-expanded", String(open));
+    });
+
+    btnPlay.addEventListener("click", () => {
+      isPlaying = !isPlaying;
+      btnPlay.textContent = isPlaying ? "Pause" : "Play";
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && document.activeElement !== inputs.text) {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        btnPlay.textContent = isPlaying ? "Pause" : "Play";
+      }
+    });
+
+    btnReset.addEventListener("click", async () => {
+      Object.assign(params, DEFAULTS);
+      isPlaying = !prefersReducedMotion;
+      syncControlsUI();
+      await ensureFontLoaded(params.font);
+      buildTextTexture();
+      syncUniforms();
+    });
+
+    inputs.text.addEventListener("input", () => {
+      params.text = inputs.text.value;
+      buildTextTexture();
+    });
+
+    inputs.font.addEventListener("change", async () => {
+      params.font = inputs.font.value;
+      await ensureFontLoaded(params.font);
+      buildTextTexture();
+    });
+
+    inputs.textColor.addEventListener("input", () => {
+      params.textColor = inputs.textColor.value;
+      labels.textColor.textContent = params.textColor.toUpperCase();
+      syncUniforms();
+    });
+
+    inputs.bgColor.addEventListener("input", () => {
+      params.bgColor = inputs.bgColor.value;
+      labels.bgColor.textContent = params.bgColor.toUpperCase();
+      syncUniforms();
+    });
+
+    const numericBindings = [
+      ["gap", true],
+      ["speed", false],
+      ["stretchX", false],
+      ["stretchY", false],
+      ["falloff", false],
+      ["bloom", false],
+      ["chromatic", false],
+    ];
+
+    for (const [key, rebuildTex] of numericBindings) {
+      inputs[key].addEventListener("input", () => {
+        params[key] = parseFloat(inputs[key].value);
+        labels[key].textContent = params[key].toFixed(2);
+        if (rebuildTex) buildTextTexture();
+        syncUniforms();
+      });
+    }
+
+    // ------------------------------------------------------------
+    // 7. Resize Handling
+    // ------------------------------------------------------------
+    function onResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      bloomPass.resolution.set(w, h);
+      chromaticPass.uniforms.uAspect.value = w / h;
+    }
+    window.addEventListener("resize", onResize);
+
+    // ------------------------------------------------------------
+    // 8. Pure Render Loop + Deterministic ?t=N Seek Harness
+    // ------------------------------------------------------------
+    // Phase offset tuned so t=0 opens on the iconic hourglass tunnel composition
+    const INITIAL_PHASE = 0.72;
+    let scrollPhase = INITIAL_PHASE;
+
+    function renderAtPhase(phase, dt = 0) {
+      if (dt > 0 && !isFrozen && !prefersReducedMotion) {
+        const alpha = 1 - Math.exp(-5.0 * dt);
+        pointerCurrent.lerp(pointerTarget, alpha);
+      } else if (isFrozen) {
+        pointerCurrent.set(0, 0);
+      }
+
+      // Subtle, restrained camera look offset (never competes with hero text motion)
+      camera.rotation.y = -pointerCurrent.x * 0.075;
+      camera.rotation.x = -pointerCurrent.y * 0.055;
+
+      tunnelMaterial.uniforms.uTime.value = phase;
+      composer.render();
+    }
+
+    async function ensureFontLoaded(fontName) {
+      try {
+        await document.fonts.ready;
+        const weight = fontName === "Syne" || fontName === "Space Grotesk" ? "600" : "400";
+        await document.fonts.load(`${weight} 200px "${fontName}"`);
+        await document.fonts.ready;
+      } catch (_) {
+        // Graceful fallback if offline
+      }
+    }
+
+    // Clean GPU disposal on unload
+    function disposeAll() {
+      renderer.setAnimationLoop(null);
+      if (textTexture) textTexture.dispose();
+      tunnelGeometry.dispose();
+      tunnelMaterial.dispose();
+      composer.dispose();
+      bloomPass.dispose();
+      renderer.dispose();
+    }
+    window.addEventListener("pagehide", disposeAll);
+
+    // Boot
+    async function init() {
+      syncControlsUI();
+      await ensureFontLoaded(params.font);
+      buildTextTexture();
+      syncUniforms();
+
+      if (isFrozen) {
+        const t = parseFloat(frozenTimeParam) || 0;
+        renderAtPhase(INITIAL_PHASE + t * params.speed, 0);
+        window.__ready = true;
+      } else {
+        const clock = new THREE.Clock();
+        renderer.setAnimationLoop(() => {
+          const dt = Math.min(clock.getDelta(), 0.05);
+          if (isPlaying) {
+            scrollPhase += dt * params.speed;
+          }
+          renderAtPhase(scrollPhase, dt);
+        });
+        window.__ready = true;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
